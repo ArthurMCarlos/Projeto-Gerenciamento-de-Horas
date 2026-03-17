@@ -79,7 +79,7 @@ app.post('/api/work-days', async (req, res) => {
       return res.status(500).json({ error: 'Banco não conectado' });
     }
 
-    // Usa bulkWrite para替代 deleteMany + insertMany, evitando problemas de race condition
+    // Usa bulkWrite para substituir deleteMany + insertMany, evitando problemas de race condition
     const operations = [];
     
     // Primeiro, remove todos os documentos existentes
