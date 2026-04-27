@@ -663,6 +663,11 @@ function addNewDay() {
     workDays.push(newDay);
     sortWorkDays();
     populateMonthFilter();
+    // Re-aplica o filtro de período se estiver ativo
+    if (currentFilter) {
+        const { start, end } = getBillingPeriodRange(currentFilter);
+        filteredWorkDays = workDays.filter(day => day.data && day.data >= start && day.data <= end);
+    }
     renderTable();
     saveData();
 }
@@ -733,18 +738,48 @@ function updateField(id, field, value) {
     }
 }
 
+// Retorna o identificador do período de folha para uma data.
+// O período vai do dia 20 de um mês até o dia 19 do mês seguinte.
+// Dias de 1 a 19 pertencem ao período cujo início foi no mês anterior (dia 20).
+// Ex: 2025-04-05 → período "2025-03" (iniciou em 20/03 e fecha em 19/04)
+//     2025-04-20 → período "2025-04" (inicia em 20/04 e fecha em 19/05)
+function getBillingPeriodKey(dateStr) {
+    if (!dateStr) return null;
+    const [year, month, day] = dateStr.split('-').map(Number);
+    if (day >= 20) {
+        // Pertence ao período que começa neste mês
+        return `${String(year).padStart(4,'0')}-${String(month).padStart(2,'0')}`;
+    } else {
+        // Pertence ao período que começou no mês anterior
+        const d = new Date(year, month - 2, 1); // mês anterior
+        return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2,'0')}`;
+    }
+}
+
+// Retorna { start, end } de datas (strings YYYY-MM-DD) para um período de folha
+function getBillingPeriodRange(periodKey) {
+    const [year, month] = periodKey.split('-').map(Number);
+    const start = `${String(year).padStart(4,'0')}-${String(month).padStart(2,'0')}-20`;
+    // fim: dia 19 do mês seguinte
+    const endDate = new Date(year, month, 19); // month já é 1-based, new Date usa 0-based então month = mês seguinte
+    const endYear = endDate.getFullYear();
+    const endMonth = String(endDate.getMonth() + 1).padStart(2,'0');
+    const end = `${endYear}-${endMonth}-19`;
+    return { start, end };
+}
+
 function populateMonthFilter() {
     const monthFilter = document.getElementById('monthFilter');
-    const months = new Set();
+    const periods = new Set();
     
     workDays.forEach(day => {
         if (day.data) {
-            const month = day.data.substring(0, 7); 
-            months.add(month);
+            const key = getBillingPeriodKey(day.data);
+            if (key) periods.add(key);
         }
     });
     
-    const sortedMonths = Array.from(months).sort().reverse();
+    const sortedPeriods = Array.from(periods).sort().reverse();
     
     while (monthFilter.children.length > 1) {
         monthFilter.removeChild(monthFilter.lastChild);
@@ -752,17 +787,18 @@ function populateMonthFilter() {
     
     // Mapeamento de números para nomes de meses em português
     const monthNames = {
-        '01': 'janeiro', '02': 'fevereiro', '03': 'março', '04': 'abril',
-        '05': 'maio', '06': 'junho', '07': 'julho', '08': 'agosto',
-        '09': 'setembro', '10': 'outubro', '11': 'novembro', '12': 'dezembro'
+        '01': 'Janeiro', '02': 'Fevereiro', '03': 'Março', '04': 'Abril',
+        '05': 'Maio', '06': 'Junho', '07': 'Julho', '08': 'Agosto',
+        '09': 'Setembro', '10': 'Outubro', '11': 'Novembro', '12': 'Dezembro'
     };
     
-    sortedMonths.forEach(month => {
+    sortedPeriods.forEach(periodKey => {
         const option = document.createElement('option');
-        option.value = month;
-        const [year, monthNum] = month.split('-');
-        const monthName = monthNames[monthNum];
-        option.textContent = `${monthName.charAt(0).toUpperCase() + monthName.slice(1)} de ${year}`;
+        option.value = periodKey;
+        const { start, end } = getBillingPeriodRange(periodKey);
+        const [sy, sm, sd] = start.split('-');
+        const [ey, em, ed] = end.split('-');
+        option.textContent = `${monthNames[sm]}/${sy} → ${monthNames[em]}/${ey} (20/${sm} a 19/${em})`;
         monthFilter.appendChild(option);
     });
     
@@ -776,8 +812,9 @@ function filterByMonth() {
     currentFilter = monthFilter.value;
     
     if (currentFilter) {
+        const { start, end } = getBillingPeriodRange(currentFilter);
         filteredWorkDays = workDays.filter(day => 
-            day.data && day.data.startsWith(currentFilter)
+            day.data && day.data >= start && day.data <= end
         );
     } else {
         filteredWorkDays = [...workDays];
@@ -1107,21 +1144,21 @@ function getMonthlyStats() {
     let totalNegative = 0;
     
     workDays.forEach(day => {
-        const month = day.data.substring(0, 7);
+        const periodKey = getBillingPeriodKey(day.data);
+        if (!periodKey) return;
         const hours = calculateDayHours(day);
         
-        if (!monthlyStats[month]) {
-            monthlyStats[month] = { hours: 0, days: 0 };
+        if (!monthlyStats[periodKey]) {
+            monthlyStats[periodKey] = { hours: 0, days: 0 };
         }
         
-        monthlyStats[month].hours += hours.total;
-        monthlyStats[month].days++;
+        monthlyStats[periodKey].hours += hours.total;
+        monthlyStats[periodKey].days++;
         totalNegative += hours.negative;
     });
     
-    const sortedMonths = Object.keys(monthlyStats).sort().reverse().slice(0, 6);
+    const sortedPeriods = Object.keys(monthlyStats).sort().reverse().slice(0, 6);
     
-    // Corrigido: usar parsing de string para evitar problemas de timezone
     const monthNames = {
         '01': 'Jan', '02': 'Fev', '03': 'Mar', '04': 'Abr',
         '05': 'Mai', '06': 'Jun', '07': 'Jul', '08': 'Ago',
@@ -1129,12 +1166,13 @@ function getMonthlyStats() {
     };
     
     return {
-        labels: sortedMonths.map(m => {
-            const [, monthNum] = m.split('-');
-            const year = m.split('-')[0].slice(-2);
-            return `${monthNames[monthNum]}/${year}`;
+        labels: sortedPeriods.map(p => {
+            const [year, monthNum] = p.split('-');
+            const { end } = getBillingPeriodRange(p);
+            const endMonth = end.split('-')[1];
+            return `20/${monthNames[monthNum]} - 19/${monthNames[endMonth]}`;
         }),
-        hours: sortedMonths.map(m => monthlyStats[m].hours / 60),
+        hours: sortedPeriods.map(p => monthlyStats[p].hours / 60),
         totalNegative: totalNegative
     };
 }
@@ -1143,26 +1181,17 @@ function updateMonthlyReport() {
     const selectedMonth = document.getElementById('reportMonth').value;
     if (!selectedMonth) return;
     
-    const monthDays = workDays.filter(day => day.data && day.data.startsWith(selectedMonth));
+    // selectedMonth is YYYY-MM (the period start month)
+    const { start, end } = getBillingPeriodRange(selectedMonth);
+    const monthDays = workDays.filter(day => day.data && day.data >= start && day.data <= end);
     
-    // Calcula dias úteis do mês - corrigido para evitar problemas de timezone
-    const [yearStr, monthStr] = selectedMonth.split('-');
-    const year = parseInt(yearStr, 10);
-    const month = parseInt(monthStr, 10);
-    
-    // Usar new Date(year, month, 0) para obter último dia do mês anterior
-    // month é 1-12, mas Date usa 0-11, então month-1 é correto
-    const daysInMonth = new Date(year, month, 0).getDate();
-    let workDaysInMonth = 0;
-    
-    // Usar string parsing para evitar problemas de timezone
-    for (let d = 1; d <= daysInMonth; d++) {
-        const dateStr = `${yearStr}-${monthStr}-${String(d).padStart(2, '0')}`;
-        const date = new Date(dateStr + 'T12:00:00'); // Usar meio-dia para evitar problemas de boundary
-        const dayOfWeek = date.getDay();
-        if (dayOfWeek !== 0 && dayOfWeek !== 6) {
-            workDaysInMonth++;
-        }
+    // Conta dias úteis no período (dia 20 ao dia 19)
+    let workDaysInPeriod = 0;
+    const startDate = new Date(start + 'T12:00:00');
+    const endDate = new Date(end + 'T12:00:00');
+    for (let d = new Date(startDate); d <= endDate; d.setDate(d.getDate() + 1)) {
+        const dow = d.getDay();
+        if (dow !== 0 && dow !== 6) workDaysInPeriod++;
     }
     
     let totalMinutes = 0;
@@ -1176,7 +1205,7 @@ function updateMonthlyReport() {
         if (day.entrada && day.saidaFinal) daysWorked++;
     });
     
-    document.getElementById('monthWorkDays').textContent = workDaysInMonth;
+    document.getElementById('monthWorkDays').textContent = workDaysInPeriod;
     document.getElementById('monthDaysWorked').textContent = daysWorked;
     document.getElementById('monthTotalHours').textContent = minutesToTime(totalMinutes);
     document.getElementById('monthExtraHours').textContent = minutesToTime(totalExtraMinutes);
@@ -1240,13 +1269,13 @@ function updateTrendReport() {
     });
     
     workDays.forEach(day => {
-        const month = day.data.substring(0, 7);
-        if (trendData[month]) {
+        const periodKey = getBillingPeriodKey(day.data);
+        if (trendData[periodKey]) {
             const hours = calculateDayHours(day);
-            trendData[month].extra += hours.extra;
-            trendData[month].negative += hours.negative;
-            trendData[month].total += hours.total;
-            trendData[month].days++;
+            trendData[periodKey].extra += hours.extra;
+            trendData[periodKey].negative += hours.negative;
+            trendData[periodKey].total += hours.total;
+            trendData[periodKey].days++;
         }
     });
     
@@ -1456,8 +1485,9 @@ function updateComparison() {
     `;
 }
 
-function getMonthStats(monthStr) {
-    const monthDays = workDays.filter(day => day.data && day.data.startsWith(monthStr));
+function getMonthStats(periodKey) {
+    const { start, end } = getBillingPeriodRange(periodKey);
+    const monthDays = workDays.filter(day => day.data && day.data >= start && day.data <= end);
     
     let totalMinutes = 0;
     let extraMinutes = 0;
