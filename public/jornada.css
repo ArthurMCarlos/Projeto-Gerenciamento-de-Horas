@@ -163,17 +163,24 @@ body:not([data-page="painel"]) .overview-detail {display:none}
 
 /* Transparência apoiada por superfícies opacas em navegadores sem desfoque. */
 body[data-page] {
-    --glass:rgba(204,208,207,.72);
+    --glass:rgba(244,249,250,.52);
     --glass-edge:rgba(37,55,69,.24);
     --glass-shine:rgba(255,255,255,.86);
     background-color:#CCD0CF;
-    background-image:radial-gradient(ellipse at 85% 13%,#9BA8AB99,transparent 44%),linear-gradient(128deg,transparent 28%,#9BA8AB82 39%,transparent 50%,#9BA8AB88 68%,transparent 82%);
+    background-image:radial-gradient(ellipse at 85% 13%,#ffffffb0,transparent 48%),linear-gradient(128deg,#ccd0cf 10%,#9ba8ab 32%,#e3e6e5 47%,#a8b9bf 70%,#ccd0cf 92%);
     background-attachment:fixed;
 }
-[data-theme="dark"] body[data-page] {
-    --glass:rgba(17,33,45,.78);--glass-edge:rgba(155,168,171,.22);--glass-shine:rgba(233,238,255,.13);
+[data-theme="dark"] body[data-page], [data-theme="dark"] body.access {
+    --glass:rgba(9,24,34,.54);
+    --glass-edge:rgba(204,208,207,.28);
+    --glass-shine:rgba(255,255,255,.2);
+    --text-secondary:#c3ced1;
+    --text-primary:#edf2f3;
+    background-attachment:fixed;
     background-color:#06141B;
-    background-image:radial-gradient(ellipse at 86% 18%,#25374599,transparent 44%),linear-gradient(128deg,transparent 28%,#11212D8a 39%,transparent 50%,#11212D88 68%,transparent 82%);
+    background-image:radial-gradient(ellipse at 12% 0%,#9BA8AB63,transparent 37%),
+        radial-gradient(ellipse at 92% 94%,#4A5C6A99,transparent 42%),
+        linear-gradient(128deg,#06141B 12%,#11212D 29%,#4A5C6A 40%,#9BA8AB99 40.15%,#253745 40.35%,#06141B 56%,#253745 69%,#4A5C6A 74%,#11212D 74.3%,#06141B 94%);
 }
 body #sidebar,body .overview-detail article,.glass-metrics .metric,
 body #calendar,body .controls,body .filter-section,body #settingsModal .settings-section {
@@ -185,7 +192,7 @@ body #calendar,body .controls,body .filter-section,body #settingsModal .settings
 @supports (backdrop-filter:blur(12px)) {
     body #sidebar,body .overview-detail article,.glass-metrics .metric,
     body #calendar,body .controls,body .filter-section,body #settingsModal .settings-section {
-        background:var(--glass);
+        background:linear-gradient(135deg,#ffffff0e,transparent 60%),var(--glass);
         backdrop-filter:blur(18px) saturate(135%);
     }
 }
@@ -214,12 +221,12 @@ body[data-page="painel"] #filteredCount {background:transparent;color:var(--text
 /* Superfícies compartilhadas pelas páginas internas e pelo acesso. */
 :root {
     --glass-panel:var(--surface-color);
-    --glass-control:color-mix(in srgb,var(--surface-color) 68%,transparent);
+    --glass-control:color-mix(in srgb,var(--surface-color) 64%,transparent);
     --glass-line:color-mix(in srgb,var(--text-secondary) 30%,transparent);
     --glass-light:inset 0 1px 0 #ffffff52,0 8px 28px #18245010;
 }
 @supports (backdrop-filter:blur(1px)) {
-    :root {--glass-panel:color-mix(in srgb,var(--surface-color) 68%,transparent)}
+    body {--glass-panel:var(--glass)}
     body :is(.table-container,.day-card,#reportsModal .modal-content,#periodFilter),.access .entry {
         backdrop-filter:blur(18px) saturate(135%);
     }
@@ -315,11 +322,11 @@ select option {background:var(--surface-color);color:var(--text-primary)}
 
 :root, :root[data-theme="light"] {--surface-color:#e3e6e5;--well:#CCD0CF;--text-secondary:#11212D}
 :root[data-theme="dark"] {--surface-color:#11212D;--well:#253745;--text-secondary:#9BA8AB}
-.glass-metrics .featured {background:linear-gradient(125deg,#11212D,#253745)}
+.glass-metrics .featured {background:linear-gradient(125deg,#11212de8,#4a5c6ab5);color:white}
 .report-track i,#dailyChart i {background:linear-gradient(90deg,#4A5C6A,#9BA8AB)}
 
 .access {background:radial-gradient(ellipse at 16% 14%,#4A5C6A 0,transparent 56%),#06141B;color:#CCD0CF}
-.access .entry {background:#11212ddd}
+.access .entry {background:var(--glass)}
 .access .entry-fields label,.access .entry-fields #switchMode {color:#CCD0CF}
 .access .entry-fields input {background:#253745;color:#f1f4f3;color-scheme:dark;border-color:#4A5C6A}
 .access .entry-fields #submitAccess {background:#CCD0CF;color:#06141B;border-color:#CCD0CF}
