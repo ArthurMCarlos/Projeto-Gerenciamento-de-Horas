@@ -1,15 +1,12 @@
-const SALARY = 1625.75;
-const STANDARD_HOURS = 8 * 60 + 48; 
-const SATURDAY_WEEK_HOURS = 8 * 60; 
-
 // Configurações do usuário (com valores padrão)
 let userSettings = {
     standardHours: 8,
     standardMinutes: 48,
     saturdayHours: 8,
-    salaryBase: 1625.75,
-    extraMultiplier: 1.5,
-    monthlyHours: 220,
+        worksSaturday: false,
+
+
+
     defaultView: 'table',
     dateFormat: 'dd/mm/yyyy',
     animationsEnabled: true,
@@ -158,11 +155,12 @@ async function apiRequest(url, options = {}, retryCount = 0) {
             ...options,
             headers: {
                 'Content-Type': 'application/json',
-                'Cache-Control': 'no-cache',
+                'Cache-Control': 'no-cache', 'X-Account': encodeURIComponent(accountEmail),
                 ...options.headers
             }
         });
         
+        if (response.status === 401) location.replace('/entrar');
         if (!response.ok) {
             throw new Error(`HTTP error! status: ${response.status}`);
         }
@@ -426,15 +424,19 @@ function hideLoading() {
 }
 
 document.addEventListener('DOMContentLoaded', async function() {
+    if (!await identifyAccount()) return;
     // Inicializa o indicador de status de conexão
     updateConnectionStatus();
     
     await loadTheme();
+    await loadSettings();
     await loadData();
     populateMonthFilter();
     renderTable();
     updateSummary();
     
+    selectPage();
+    document.body.classList.remove('pending');
     // Inicializa o sistema de heartbeat
     initializeHeartbeat();
     
@@ -462,11 +464,11 @@ async function saveData() {
         console.error('Erro ao salvar dados:', error);
         showNotification('Erro ao salvar dados. Os dados serão salvos quando a conexão for restaurada.', 'error');
         // Armazena localmente como backup
-        localStorage.setItem('workDaysBackup', JSON.stringify(workDays));
+        sessionStorage.setItem(accountEmail + ':workDaysBackup', JSON.stringify(workDays));
     }
 }
 
-async function saveSettings(settings) {
+async function saveTheme(settings) {
     try {
         await apiRequestWithWakeUp('/api/settings', {
             method: 'POST',
@@ -474,7 +476,7 @@ async function saveSettings(settings) {
         });
     } catch (error) {
         console.error('Erro ao salvar configurações:', error);
-        localStorage.setItem('settingsBackup', JSON.stringify(settings));
+        sessionStorage.setItem(accountEmail + ':settingsBackup', JSON.stringify(settings));
     }
 }
 
@@ -488,7 +490,7 @@ async function saveSettingsToAPI(settings) {
     } catch (error) {
         console.error('Erro ao salvar configurações do usuário:', error);
         // Salva localmente como backup
-        localStorage.setItem('userSettingsBackup', JSON.stringify(settings));
+        sessionStorage.setItem(accountEmail + ':userSettingsBackup', JSON.stringify(settings));
     }
 }
 
@@ -509,7 +511,7 @@ async function getUserSettings() {
     } catch (error) {
         console.error('Erro ao buscar configurações do usuário:', error);
         // Tenta carregar do backup local
-        const backup = localStorage.getItem('userSettingsBackup');
+        const backup = sessionStorage.getItem(accountEmail + ':userSettingsBackup');
         if (backup) {
             try {
                 return JSON.parse(backup);
@@ -526,7 +528,7 @@ async function toggleTheme() {
     const newTheme = currentTheme === 'dark' ? 'light' : 'dark';
     document.documentElement.setAttribute('data-theme', newTheme);
     
-    await saveSettings({ theme: newTheme });
+    await saveTheme({ theme: newTheme });
 }
 
 async function loadTheme() {
@@ -553,10 +555,10 @@ function updateConnectionStatus() {
     
     if (isServerAwake) {
         statusElement.className = 'connection-status connected';
-        statusElement.textContent = '● Conectado';
+        statusElement.textContent = 'Conectado';
     } else {
         statusElement.className = 'connection-status disconnected';
-        statusElement.textContent = '● Desconectado';
+        statusElement.textContent = 'Desconectado';
     }
 }
 
@@ -568,7 +570,7 @@ async function loadData() {
         }
         
         // Verifica se há backup local
-        const backup = localStorage.getItem('workDaysBackup');
+        const backup = sessionStorage.getItem(accountEmail + ':workDaysBackup');
         if (backup && workDays.length === 0) {
             const backupData = JSON.parse(backup);
             if (Array.isArray(backupData) && backupData.length > 0) {
@@ -581,7 +583,7 @@ async function loadData() {
         workDays = [];
         
         // Tenta carregar do backup local
-        const backup = localStorage.getItem('workDaysBackup');
+        const backup = sessionStorage.getItem(accountEmail + ':workDaysBackup');
         if (backup) {
             try {
                 const backupData = JSON.parse(backup);
@@ -616,11 +618,18 @@ function timeToMinutes(timeStr) {
 }
 
 function minutesToTime(minutes) {
-    if (minutes === 0) return '0:00';
-    const hours = Math.floor(Math.abs(minutes) / 60);
-    const mins = Math.abs(minutes) % 60;
+    const wholeMinutes = Math.round(Math.abs(minutes));
+    if (wholeMinutes === 0) return '0:00';
+    const hours = Math.floor(wholeMinutes / 60);
+    const mins = wholeMinutes % 60;
     const sign = minutes < 0 ? '-' : '';
     return `${sign}${hours}:${mins.toString().padStart(2, '0')}`;
+}
+
+function expectedMinutesForDay(day) {
+    // Registros anteriores à jornada por lançamento usavam 8h48 e 8h aos sábados.
+    const schedule = day.schedule || { weekdayMinutes: 528, saturdayMinutes: 480 };
+    return day.sabado ? schedule.saturdayMinutes : schedule.weekdayMinutes;
 }
 
 function calculateDayHours(day) {
@@ -638,7 +647,7 @@ function calculateDayHours(day) {
         totalMinutes -= intervalo;
     }
 
-    const expectedHours = day.sabado ? SATURDAY_WEEK_HOURS : STANDARD_HOURS;
+    const expectedHours = expectedMinutesForDay(day);
     const difference = totalMinutes - expectedHours;
 
     return {
@@ -653,6 +662,10 @@ function addNewDay() {
     const newDay = {
         id: Date.now(),
         data: today,
+        schedule: {
+            weekdayMinutes: Number(userSettings.standardHours) * 60 + Number(userSettings.standardMinutes),
+            saturdayMinutes: userSettings.worksSaturday ? Number(userSettings.saturdayHours) * 60 : 0
+        },
         entrada: '',
         saidaIntervalo: '',
         retornoIntervalo: '',
@@ -867,14 +880,14 @@ function renderTable() {
                 <div class="actions-cell">
                     <button class="btn btn-move" onclick="moveUp(${day.id})" 
                             ${index === 0 ? 'disabled' : ''} title="Mover para cima">
-                        ↑
+                        <svg class="ui-icon" aria-hidden="true"><use href="/icons.svg#up"></use></svg>
                     </button>
                     <button class="btn btn-move" onclick="moveDown(${day.id})" 
                             ${index === daysToShow.length - 1 ? 'disabled' : ''} title="Mover para baixo">
-                        ↓
+                        <svg class="ui-icon" aria-hidden="true"><use href="/icons.svg#down"></use></svg>
                     </button>
                     <button class="btn btn-danger" onclick="removeDay(${day.id})" title="Remover">
-                        🗑️
+                        <svg class="ui-icon" aria-hidden="true"><use href="/icons.svg#trash"></use></svg>
                     </button>
                 </div>
             </td>
@@ -908,12 +921,6 @@ function updateSummary() {
     document.getElementById('totalExtraHours').textContent = minutesToTime(totalExtraMinutes);
     document.getElementById('totalNegativeHours').textContent = minutesToTime(totalNegativeMinutes);
 
-    const hourlyRate = userSettings.salaryBase / userSettings.monthlyHours;
-    const extraHourRate = hourlyRate * userSettings.extraMultiplier;
-    const extraHoursValue = (totalExtraMinutes / 60) * extraHourRate;
-
-    document.getElementById('extraHoursValue').textContent = 
-        `R$ ${extraHoursValue.toLocaleString('pt-BR', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
 
     // Nova estatística: média diária
     const avgMinutes = workDaysCount > 0 ? totalMinutes / workDaysCount : 0;
@@ -921,26 +928,20 @@ function updateSummary() {
     document.getElementById('workDaysCount').textContent = workDaysCount;
 
     updateBalanceIndicator(totalExtraMinutes, totalNegativeMinutes);
+    renderOverview(daysToCalculate);
 }
 
 // ==================== FUNÇÕES DE CONFIGURAÇÕES ====================
 
-async function openSettings() {
-    await loadSettings();
-    document.getElementById('settingsModal').classList.add('show');
-    document.body.style.overflow = 'hidden';
-}
-
 function closeSettings() {
-    document.getElementById('settingsModal').classList.remove('show');
-    document.body.style.overflow = '';
+    location.hash = 'painel';
 }
 
 async function loadSettings() {
     try {
-        const savedSettings = await getSettings();
+        const savedSettings = await getUserSettings();
         if (savedSettings && Object.keys(savedSettings).length > 0) {
-            userSettings = { ...userSettings, ...savedSettings };
+            applyScheduleSettings(savedSettings);
         }
         populateSettingsForm();
     } catch (error) {
@@ -948,26 +949,45 @@ async function loadSettings() {
     }
 }
 
-function populateSettingsForm() {
-    document.getElementById('standardHours').value = userSettings.standardHours;
-    document.getElementById('standardMinutes').value = userSettings.standardMinutes;
-    document.getElementById('saturdayHours').value = userSettings.saturdayHours;
-    document.getElementById('salaryBase').value = userSettings.salaryBase;
-    document.getElementById('extraMultiplier').value = userSettings.extraMultiplier;
-    document.getElementById('monthlyHours').value = userSettings.monthlyHours;
-    document.getElementById('defaultView').value = userSettings.defaultView;
-    document.getElementById('dateFormat').value = userSettings.dateFormat;
-    document.getElementById('animationsEnabled').checked = userSettings.animationsEnabled;
-    document.getElementById('autoSaveEnabled').checked = userSettings.autoSaveEnabled;
+function applyScheduleSettings(settings) {
+    const { salaryBase, extraMultiplier, monthlyHours, ...preferences } = settings;
+    userSettings = { ...userSettings, ...preferences };
+    userSettings.worksSaturday = preferences.worksSaturday ?? (Number(preferences.saturdayHours) > 0);
+}
+
+function previewSchedule() {
+    const saturday = document.getElementById('saturdayHours');
+    saturday.disabled = !document.getElementById('worksSaturday').checked;
+    document.getElementById('saturdayField').hidden = saturday.disabled;
+    const daily = Number(document.getElementById('standardHours').value) * 60
+        + Number(document.getElementById('standardMinutes').value);
+    const weekly = daily * 5 + (saturday.disabled ? 0 : Number(saturday.value) * 60);
+    document.getElementById('monthlyHours').value = minutesToTime(weekly * 5) + ' h';
+}
+for (const id of ['standardHours','standardMinutes','worksSaturday','saturdayHours']) {
+    document.getElementById(id).addEventListener('input', previewSchedule);
+}
+
+function populateSettingsForm(settings = userSettings) {
+    document.getElementById('standardHours').value = settings.standardHours;
+    document.getElementById('standardMinutes').value = settings.standardMinutes;
+    document.getElementById('saturdayHours').value = settings.saturdayHours;
+    document.getElementById('worksSaturday').checked = settings.worksSaturday;
+    previewSchedule();
+    document.getElementById('defaultView').value = settings.defaultView;
+    document.getElementById('dateFormat').value = settings.dateFormat;
+    document.getElementById('animationsEnabled').checked = settings.animationsEnabled;
+    document.getElementById('autoSaveEnabled').checked = settings.autoSaveEnabled;
 }
 
 async function saveSettings() {
+    for (const field of document.querySelectorAll('#settingsModal input[type=number]:enabled')) {
+        if (!field.reportValidity()) return;
+    }
     userSettings.standardHours = parseFloat(document.getElementById('standardHours').value) || 8;
     userSettings.standardMinutes = parseInt(document.getElementById('standardMinutes').value) || 0;
-    userSettings.saturdayHours = parseFloat(document.getElementById('saturdayHours').value) || 8;
-    userSettings.salaryBase = parseFloat(document.getElementById('salaryBase').value) || 1625.75;
-    userSettings.extraMultiplier = parseFloat(document.getElementById('extraMultiplier').value) || 1.5;
-    userSettings.monthlyHours = parseInt(document.getElementById('monthlyHours').value) || 220;
+    userSettings.saturdayHours = Number(document.getElementById('saturdayHours').value);
+    userSettings.worksSaturday = document.getElementById('worksSaturday').checked;
     userSettings.defaultView = document.getElementById('defaultView').value;
     userSettings.dateFormat = document.getElementById('dateFormat').value;
     userSettings.animationsEnabled = document.getElementById('animationsEnabled').checked;
@@ -982,20 +1002,20 @@ async function saveSettings() {
 
 function resetSettings() {
     if (confirm('Tem certeza que deseja resetar todas as configurações para os valores padrão?')) {
-        userSettings = {
+        populateSettingsForm({
             standardHours: 8,
             standardMinutes: 48,
             saturdayHours: 8,
-            salaryBase: 1625.75,
-            extraMultiplier: 1.5,
-            monthlyHours: 220,
+        worksSaturday: false,
+
+
+
             defaultView: 'table',
             dateFormat: 'dd/mm/yyyy',
             animationsEnabled: true,
             autoSaveEnabled: true
-        };
-        populateSettingsForm();
-        showNotification('Configurações resetadas para padrão', 'info');
+        });
+        showNotification('Padrões restaurados no formulário. Salve para aplicar.', 'info');
     }
 }
 
@@ -1005,7 +1025,7 @@ let charts = {};
 
 function openReports() {
     document.getElementById('reportsModal').classList.add('show');
-    document.body.style.overflow = 'hidden';
+    document.body.style.overflow = document.body.dataset.page === 'relatorios' ? '' : 'hidden';
     
     // Define o mês atual nos seletores
     const today = new Date();
@@ -1065,78 +1085,40 @@ function updateOverviewReport() {
     });
     
     const avgMinutes = totalDays > 0 ? totalMinutes / totalDays : 0;
-    const hourlyRate = userSettings.salaryBase / userSettings.monthlyHours;
-    const extraHourRate = hourlyRate * userSettings.extraMultiplier;
-    const extraValue = (totalExtraMinutes / 60) * extraHourRate;
     
     // Atualiza cards de estatística
     document.getElementById('statTotalDays').textContent = totalDays;
     document.getElementById('statTotalHours').textContent = minutesToTime(totalMinutes);
     document.getElementById('statAvgHours').textContent = minutesToTime(avgMinutes);
-    document.getElementById('statExtraValue').textContent = `R$ ${extraValue.toLocaleString('pt-BR', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
     
     // Gráfico de horas por mês
     const monthlyData = getMonthlyStats();
     
-    if (charts.monthlyHours) charts.monthlyHours.destroy();
-    const monthlyCtx = document.getElementById('monthlyHoursChart').getContext('2d');
-    charts.monthlyHours = new Chart(monthlyCtx, {
-        type: 'bar',
-        data: {
-            labels: monthlyData.labels,
-            datasets: [{
-                label: 'Horas Trabalhadas',
-                data: monthlyData.hours,
-                backgroundColor: 'rgba(37, 99, 235, 0.7)',
-                borderColor: 'rgba(37, 99, 235, 1)',
-                borderWidth: 1
-            }]
-        },
-        options: {
-            responsive: true,
-            plugins: {
-                legend: { display: false }
-            },
-            scales: {
-                y: {
-                    beginAtZero: true,
-                    ticks: {
-                        callback: function(value) { return minutesToTime(value * 60); }
-                    }
-                }
-            }
-        }
+    renderReportBars('cycleBars', monthlyData.labels, monthlyData.hours.map(hours => Math.round(hours * 60)));
+    const balance = totalExtraMinutes - monthlyData.totalNegative;
+    document.querySelector('#reportBalance').textContent = minutesToTime(balance);
+    renderReportBars('balanceBars', ['Crédito','Débito'], [totalExtraMinutes, monthlyData.totalNegative]);
+}
+
+function renderReportBars(id, labels, values) {
+    const container = document.getElementById(id);
+    container.replaceChildren();
+    const max = Math.max(1, ...values);
+    labels.forEach((label,index) => {
+        const row = document.createElement('div');
+        const name = document.createElement('span');
+        name.textContent = label;
+        const value = document.createElement('strong');
+        value.textContent = minutesToTime(values[index]);
+        const track = document.createElement('div');
+        track.className = 'report-track';
+        const fill = document.createElement('i');
+        fill.style.width = (100 * values[index] / max) + '%';
+        track.append(fill);
+        row.append(name,value,track);
+        container.append(row);
     });
-    
-    // Gráfico de horas extras vs negativas
-    if (charts.extraNegative) charts.extraNegative.destroy();
-    const extraNegCtx = document.getElementById('extraNegativeChart').getContext('2d');
-    charts.extraNegative = new Chart(extraNegCtx, {
-        type: 'doughnut',
-        data: {
-            labels: ['Horas Extras', 'Horas Negativas', 'Horas Padrão'],
-            datasets: [{
-                data: [totalExtraMinutes, monthlyData.totalNegative, totalMinutes - totalExtraMinutes - monthlyData.totalNegative],
-                backgroundColor: [
-                    'rgba(16, 185, 129, 0.7)',
-                    'rgba(239, 68, 68, 0.7)',
-                    'rgba(100, 116, 139, 0.7)'
-                ],
-                borderColor: [
-                    'rgba(16, 185, 129, 1)',
-                    'rgba(239, 68, 68, 1)',
-                    'rgba(100, 116, 139, 1)'
-                ],
-                borderWidth: 1
-            }]
-        },
-        options: {
-            responsive: true,
-            plugins: {
-                legend: { position: 'bottom' }
-            }
-        }
-    });
+    if (!labels.length) container.textContent = 'Nenhum ciclo registrado.';
 }
 
 function getMonthlyStats() {
@@ -1157,7 +1139,7 @@ function getMonthlyStats() {
         totalNegative += hours.negative;
     });
     
-    const sortedPeriods = Object.keys(monthlyStats).sort().reverse().slice(0, 6);
+    const sortedPeriods = Object.keys(monthlyStats).sort().slice(-6);
     
     const monthNames = {
         '01': 'Jan', '02': 'Fev', '03': 'Mar', '04': 'Abr',
@@ -1170,7 +1152,7 @@ function getMonthlyStats() {
             const [year, monthNum] = p.split('-');
             const { end } = getBillingPeriodRange(p);
             const endMonth = end.split('-')[1];
-            return `20/${monthNames[monthNum]} - 19/${monthNames[endMonth]}`;
+            return `20/${monthNames[monthNum]} - 19/${monthNames[endMonth]} · ${end.slice(0,4)}`;
         }),
         hours: sortedPeriods.map(p => monthlyStats[p].hours / 60),
         totalNegative: totalNegative
@@ -1216,7 +1198,7 @@ function updateMonthlyReport() {
     const dailyData = {};
     monthDays.forEach(day => {
         const hours = calculateDayHours(day);
-        dailyData[day.data] = hours.total;
+        dailyData[day.data] = { total: hours.total, expected: expectedMinutesForDay(day) };
     });
     
     const sortedDates = Object.keys(dailyData).sort();
@@ -1231,13 +1213,13 @@ function updateMonthlyReport() {
             }),
             datasets: [{
                 label: 'Horas Trabalhadas',
-                data: sortedDates.map(d => dailyData[d] / 60),
+                data: sortedDates.map(d => dailyData[d].total / 60),
                 backgroundColor: sortedDates.map(d => {
-                    const hours = dailyData[d];
-                    const expected = userSettings.standardHours * 60 + userSettings.standardMinutes;
+                    const hours = dailyData[d].total;
+                    const expected = dailyData[d].expected;
                     if (hours > expected) return 'rgba(16, 185, 129, 0.7)';
                     if (hours < expected) return 'rgba(239, 68, 68, 0.7)';
-                    return 'rgba(37, 99, 235, 0.7)';
+                    return 'rgba(99, 121, 137, 0.7)';
                 }),
                 borderWidth: 1
             }]
@@ -1300,7 +1282,7 @@ function updateTrendReport() {
             }),
             datasets: [
                 {
-                    label: 'Horas Extras',
+                    label: 'Crédito',
                     data: months.map(m => trendData[m].extra / 60),
                     borderColor: 'rgba(16, 185, 129, 1)',
                     backgroundColor: 'rgba(16, 185, 129, 0.1)',
@@ -1366,10 +1348,10 @@ function generateInsights(trendData, months) {
             totalNegative += trendData[key].negative;
         });
         
-        // Insight sobre horas extras
+        // Insight sobre horas de crédito
         if (totalExtra > totalNegative * 2) {
             insights.push({ 
-                text: 'Você está tendo um bom equilíbrio de horas extras! Seu saldo geral está positivo.', 
+                text: 'Você está tendo um bom equilíbrio de horas de crédito! Seu saldo geral está positivo.', 
                 type: 'positive' 
             });
         } else if (totalNegative > totalExtra * 2) {
@@ -1385,19 +1367,17 @@ function generateInsights(trendData, months) {
         
         if (trendData[lastMonth].extra > trendData[prevMonth].extra * 1.2) {
             insights.push({
-                text: `O último mês teve ${Math.round((trendData[lastMonth].extra / trendData[prevMonth].extra - 1) * 100)}% mais horas extras que o mês anterior.`,
+                text: `O último mês teve ${Math.round((trendData[lastMonth].extra / trendData[prevMonth].extra - 1) * 100)}% mais horas de crédito que o mês anterior.`,
                 type: 'neutral'
             });
         }
         
         // Insight sobre produtividade
-        const avgHoursPerDay = monthKeys.reduce((sum, m) => sum + trendData[m].total, 0) / 
-                               monthKeys.reduce((sum, m) => sum + trendData[m].days, 0);
-        const expectedHours = userSettings.standardHours * 60 + userSettings.standardMinutes;
-        
-        if (avgHoursPerDay > expectedHours) {
+        const days = monthKeys.reduce((sum, month) => sum + trendData[month].days, 0);
+        const averageCredit = days ? (totalExtra - totalNegative) / days : 0;
+        if (averageCredit > 0) {
             insights.push({
-                text: `Sua média diária de trabalho está ${minutesToTime(avgHoursPerDay - expectedHours)} acima do esperado.`,
+                text: `Sua média diária de trabalho está ${minutesToTime(averageCredit)} acima do esperado.`,
                 type: 'neutral'
             });
         }
@@ -1426,13 +1406,13 @@ function updateComparison() {
     charts.comparison = new Chart(compCtx, {
         type: 'bar',
         data: {
-            labels: ['Horas Totais', 'Horas Extras', 'Horas Negativas', 'Dias Trab.'],
+            labels: ['Horas Totais', 'Crédito', 'Horas Negativas', 'Dias Trab.'],
             datasets: [
                 {
                     label: month1,
                     data: [stats1.totalHours, stats1.extraHours, stats1.negativeHours, stats1.days],
-                    backgroundColor: 'rgba(37, 99, 235, 0.7)',
-                    borderColor: 'rgba(37, 99, 235, 1)',
+                    backgroundColor: 'rgba(99, 121, 137, 0.7)',
+                    borderColor: 'rgba(99, 121, 137, 1)',
                     borderWidth: 1
                 },
                 {
@@ -1472,11 +1452,11 @@ function updateComparison() {
             </div>
         </div>
         <div class="comparison-item">
-            <div class="label">Horas Extras (${month1})</div>
+            <div class="label">Crédito (${month1})</div>
             <div class="value">${minutesToTime(stats1.extraMinutes)}</div>
         </div>
         <div class="comparison-item">
-            <div class="label">Horas Extras (${month2})</div>
+            <div class="label">Crédito (${month2})</div>
             <div class="value">${minutesToTime(stats2.extraMinutes)}</div>
             <div class="diff ${stats2.extraMinutes >= stats1.extraMinutes ? 'positive' : 'negative'}">
                 ${stats2.extraMinutes >= stats1.extraMinutes ? '+' : ''}${minutesToTime(stats2.extraMinutes - stats1.extraMinutes)}
@@ -1519,7 +1499,7 @@ function exportReportPDF() {
     
     // Título
     doc.setFontSize(20);
-    doc.setTextColor(37, 99, 235);
+    doc.setTextColor(99, 121, 137);
     doc.text('Relatório de Controle de Horas', 105, 20, { align: 'center' });
     
     // Data do relatório
@@ -1556,15 +1536,11 @@ function exportReportPDF() {
         totalNegativeMinutes += hours.negative;
     });
     
-    const hourlyRate = userSettings.salaryBase / userSettings.monthlyHours;
-    const extraHourRate = hourlyRate * userSettings.extraMultiplier;
-    const extraValue = (totalExtraMinutes / 60) * extraHourRate;
     
     doc.setFontSize(10);
     doc.text(`Total de Horas Trabalhadas: ${minutesToTime(totalMinutes)}`, 14, 60);
-    doc.text(`Total de Horas Extras: ${minutesToTime(totalExtraMinutes)}`, 14, 68);
+    doc.text(`Crédito de horas: ${minutesToTime(totalExtraMinutes)}`, 14, 68);
     doc.text(`Total de Horas Negativas: ${minutesToTime(totalNegativeMinutes)}`, 14, 76);
-    doc.text(`Valor Estimado das Horas Extras: R$ ${extraValue.toLocaleString('pt-BR', { minimumFractionDigits: 2 })}`, 14, 84);
     
     // Tabela de registros
     const tableData = daysToExport.map(day => {
@@ -1584,10 +1560,10 @@ function exportReportPDF() {
     
     doc.autoTable({
         startY: 95,
-        head: [['Data', 'Entrada', 'Saída Int.', 'Retorno', 'Saída', 'Total', 'Extras', 'Neg.', 'Sáb.']],
+        head: [['Data', 'Entrada', 'Saída Int.', 'Retorno', 'Saída', 'Total', 'Crédito', 'Neg.', 'Sáb.']],
         body: tableData,
         theme: 'striped',
-        headStyles: { fillColor: [37, 99, 235] },
+        headStyles: { fillColor: [99, 121, 137] },
         styles: { fontSize: 8 }
     });
     
@@ -1708,7 +1684,7 @@ function importData(event) {
 async function processImportedData(data) {
     // Se for um backup completo
     if (data.settings) {
-        userSettings = { ...userSettings, ...data.settings };
+        applyScheduleSettings(data.settings);
         await saveSettingsToAPI(userSettings);
     }
     
@@ -1842,7 +1818,7 @@ function renderCardsView() {
                         <div class="value">${minutesToTime(hours.total)}</div>
                     </div>
                     <div class="hours-summary-item">
-                        <div class="label" style="color: var(--success-color)">Extras</div>
+                        <div class="label" style="color: var(--success-color)">Crédito</div>
                         <div class="value hours-positive">${hours.extra > 0 ? minutesToTime(hours.extra) : '-'}</div>
                     </div>
                     <div class="hours-summary-item">
@@ -1859,7 +1835,7 @@ function renderCardsView() {
                 </div>
                 <div class="card-actions">
                     <button class="btn btn-danger" onclick="removeDay(${day.id})" title="Remover">
-                        🗑️
+                        <svg class="ui-icon" aria-hidden="true"><use href="/icons.svg#trash"></use></svg>
                     </button>
                 </div>
             </div>
@@ -1901,25 +1877,26 @@ function formatDate(dateStr) {
 function updateBalanceIndicator(extraMinutes, negativeMinutes) {
     const indicator = document.getElementById('balanceIndicator');
     const balance = extraMinutes - negativeMinutes;
+    document.getElementById('netHours').textContent = minutesToTime(balance);
 
     indicator.className = 'balance-indicator';
 
     if (balance > 0) {
         indicator.classList.add('balance-positive');
         indicator.innerHTML = `
-            <div>✅ Você tem ${minutesToTime(balance)} de crédito</div>
+            <div><svg class="ui-icon" aria-hidden="true"><use href="/icons.svg#check"></use></svg> Você tem ${minutesToTime(balance)} de crédito</div>
             <div style="font-size: 12px; margin-top: 5px;">Horas a seu favor</div>
         `;
     } else if (balance < 0) {
         indicator.classList.add('balance-negative');
         indicator.innerHTML = `
-            <div>⚠️ Você deve ${minutesToTime(Math.abs(balance))}</div>
+            <div><svg class="ui-icon" aria-hidden="true"><use href="/icons.svg#alert"></use></svg> Você deve ${minutesToTime(Math.abs(balance))}</div>
             <div style="font-size: 12px; margin-top: 5px;">Horas a compensar</div>
         `;
     } else {
         indicator.classList.add('balance-neutral');
         indicator.innerHTML = `
-            <div>⚖️ Saldo zerado</div>
+            <div><svg class="ui-icon" aria-hidden="true"><use href="/icons.svg#balance"></use></svg> Saldo zerado</div>
             <div style="font-size: 12px; margin-top: 5px;">Em dia com suas horas</div>
         `;
     }
@@ -1936,7 +1913,7 @@ function exportToExcel() {
             'Retorno Intervalo': day.retornoIntervalo,
             'Saída Final': day.saidaFinal,
             'Total Horas': minutesToTime(hours.total),
-            'Horas Extras': hours.extra > 0 ? minutesToTime(hours.extra) : '',
+            'Crédito': hours.extra > 0 ? minutesToTime(hours.extra) : '',
             'Horas Negativas': hours.negative > 0 ? minutesToTime(hours.negative) : '',
             'Sábado': day.sabado ? 'Sim' : 'Não'
         };
@@ -1950,3 +1927,9 @@ function exportToExcel() {
     const filename = `controle-horas${filterSuffix}-${new Date().toISOString().split('T')[0]}.xlsx`;
     XLSX.writeFile(wb, filename);
 }
+
+
+
+
+
+

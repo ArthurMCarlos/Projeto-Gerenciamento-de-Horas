@@ -4,6 +4,14 @@ Aplicação web para controle de jornada de trabalho, com registro de dias, cál
 
 ---
 
+## Acesso e organização da jornada
+
+Abra a aplicação e selecione **Criar conta** para cadastrar e-mail e senha. Após entrar, use o **Painel** para consultar o saldo, **Registros** para editar horários, **Calendário** para consultar um dia e **Relatórios** para analisar períodos.
+
+No MongoDB, a aplicação continua usando o banco `Project0`. Contas, sessões e jornadas individuais ficam nas coleções `accounts`, `sessions` e `journals`. Os dados anteriores permanecem nas coleções originais. Como os lançamentos antigos não têm proprietário, a associação a uma conta exige identificar a pessoa responsável. Contas novas começam vazias.
+
+Em produção, use HTTPS e configure `NODE_ENV=production` para que o cookie de sessão seja enviado apenas por HTTPS.
+
 ## 🚀 Funcionalidades
 
 - 📅 **Registro de dias trabalhados** com horários de entrada, saída e intervalos
@@ -120,3 +128,4 @@ Projeto-Gerenciamento-de-Horas/
 **Arthur M. Carlos**
 - LinkedIn: [linkedin.com/in/arthurcarlos-1142242b6](https://www.linkedin.com/in/arthurcarlos-1142242b6)
 - Email: arthur.m.carlos25@gmail.com
+

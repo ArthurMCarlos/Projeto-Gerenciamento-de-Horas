@@ -1,41 +1,30 @@
 <!DOCTYPE html>
-<html lang="pt-BR">
+<html lang="pt-BR" data-theme="dark">
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>Gerenciamento de Horas de Trabalho</title>
     <link rel="stylesheet" href="style.css">
-</head>
-<body>
+<link rel="stylesheet" href="/jornada.css"></head>
+<body data-page="painel" class="pending"><p id="startup" role="status">Carregando jornada…</p>
     <div class="container">
-        <header class="header">
-            <h1>⏰ Gerenciamento de Horas</h1>
-            <p>Controle suas horas de trabalho com precisão</p>
-            <div class="header-actions">
-                <button class="btn btn-secondary" onclick="openSettings()">
-                    ⚙️ Configurações
-                </button>
-                <button class="btn btn-secondary" onclick="openReports()">
-                    📊 Relatórios
-                </button>
-            </div>
-        </header>
-        <div class="filter-section">
+        <button class="menu-trigger" aria-expanded="false" aria-controls="sidebar" type="button"><svg class="ui-icon" aria-hidden="true"><use href="/icons.svg#menu"></use></svg> Menu</button><header id="sidebar" class="header"><h1>Minha jornada</h1><nav aria-label="Navegação principal"><a href="#painel">Visão geral</a><a href="#registros">Registros</a><a href="#calendario">Calendário</a><a href="#relatorios">Relatórios</a><a href="#configuracoes">Configurações</a></nav><footer class="account-footer"><div class="account-status"><svg class="ui-icon" aria-hidden="true"><use href="/icons.svg#shield"></use></svg><span id="connectionStatus" role="status"></span></div><div class="account-row"><span id="accountAvatar" aria-hidden="true"></span><div class="account-copy"><strong>Minha conta</strong><span id="accountAddress"></span></div><button id="logout" aria-label="Sair da conta" title="Sair da conta"><svg class="ui-icon" aria-hidden="true"><use href="/icons.svg#logout"></use></svg></button></div></footer></header><h2 class="page-title" id="pageTitle">Visão geral</h2>
+        <section id="calendar" hidden><label>Mês <input type="month" id="calendarMonth"></label><div id="calendarGrid"></div><p id="dayDetail" aria-live="polite"></p></section><div class="filter-section" id="periodFilter">
             <div class="filter-grid">
                 <div class="filter-item">
-                    <label for="monthFilter">📅 Filtrar por Mês</label>
+                    <label for="monthFilter">Período</label>
                     <select id="monthFilter" class="filter-input" onchange="filterByMonth()">
                         <option value="">Todos os meses</option>
                     </select>
                 </div>
                 <div class="filter-item">
-                    <label>⚖️ Saldo de Horas</label>
+                    <label>Saldo de Horas</label>
                     <div id="balanceIndicator" class="balance-indicator balance-neutral">
                         Calculando...
                     </div>
                 </div>
                 <div class="filter-item">
-                    <label>📊 Dias Filtrados</label>
+                    <label>Dias Filtrados</label>
                     <div class="balance-indicator balance-neutral" id="filteredCount">
                         0 dias
                     </div>
@@ -45,18 +34,18 @@
         <div class="controls">
             <div class="controls-group">
                 <button class="btn btn-primary" onclick="addNewDay()">
-                    ➕ Adicionar Dia
+                    Adicionar Dia
                 </button>
                 <button class="btn btn-success" onclick="exportToExcel()">
-                    📊 Exportar Excel
+                    Exportar Excel
                 </button>
                 <button class="btn btn-warning" onclick="clearAllData()">
-                    🗑️ Limpar Dados
+                    Limpar Dados
                 </button>
             </div>
             <div class="controls-group">
                 <button class="btn theme-toggle" onclick="toggleTheme()">
-                    🌓 Tema
+                    Tema
                 </button>
             </div>
         </div>
@@ -70,7 +59,7 @@
                         <th>Retorno Intervalo</th>
                         <th>Saída Final</th>
                         <th>Total Horas</th>
-                        <th>Horas Extras</th>
+                        <th>Crédito</th>
                         <th>Horas Negativas</th>
                         <th>Sábado</th>
                         <th>Ações</th>
@@ -80,86 +69,43 @@
                 </tbody>
             </table>
         </div>
-        <div class="summary" id="summary">
-            <h3>📈 Resumo do Período</h3>
-            <div class="summary-grid">
-                <div class="summary-item">
-                    <div class="summary-label">Total de Horas Trabalhadas</div>
-                    <div class="summary-value" id="totalHours">0:00</div>
-                </div>
-                <div class="summary-item positive">
-                    <div class="summary-label">Total de Horas Extras</div>
-                    <div class="summary-value hours-positive" id="totalExtraHours">0:00</div>
-                </div>
-                <div class="summary-item negative">
-                    <div class="summary-label">Total de Horas Negativas</div>
-                    <div class="summary-value hours-negative" id="totalNegativeHours">0:00</div>
-                </div>
-                <div class="summary-item warning">
-                    <div class="summary-label">Valor Estimado Horas Extras</div>
-                    <div class="summary-value currency" id="extraHoursValue">R$ 0,00</div>
-                </div>
-                <div class="summary-item info">
-                    <div class="summary-label">Média Diária</div>
-                    <div class="summary-value" id="dailyAverage">0:00</div>
-                </div>
-                <div class="summary-item">
-                    <div class="summary-label">Dias Trabalhados</div>
-                    <div class="summary-value" id="workDaysCount">0</div>
-                </div>
-            </div>
-        </div>
-
+        <section class="glass-metrics" id="summary" aria-label="Resumo do período">
+            <article class="metric featured"><h3>Saldo do período</h3><strong id="netHours">0:00</strong><small><span id="totalExtraHours">0:00</span> de crédito · <span id="totalNegativeHours">0:00</span> de débito</small></article>
+            <article class="metric"><h3>Horas trabalhadas</h3><strong id="totalHours">0:00</strong><small>Dias completos: <span id="workDaysCount">0</span></small></article>
+            <article class="metric"><h3>Média diária</h3><strong id="dailyAverage">0:00</strong><small>Por dia completo</small></article>
+        </section>
+        <section class="overview-detail" aria-label="Detalhes do período"><article><h3>Horas por dia</h3><p id="chartRange"></p><div id="dailyChart"></div></article><article><h3>Última jornada</h3><div id="latestShift"></div><a href="#registros">Ver registros →</a></article></section>
         <!-- Modal de Configurações -->
         <div id="settingsModal" class="modal">
             <div class="modal-content">
-                <div class="modal-header">
-                    <h2>⚙️ Configurações</h2>
-                    <button class="modal-close" onclick="closeSettings()">&times;</button>
-                </div>
                 <div class="modal-body">
-                    <div class="settings-section">
-                        <h3>Parâmetros de Cálculo</h3>
-                        <div class="settings-grid">
-                            <div class="settings-item">
-                                <label for="standardHours">Jornada Diária (horas)</label>
-                                <input type="number" id="standardHours" min="1" max="12" step="0.5" value="8">
-                            </div>
-                            <div class="settings-item">
-                                <label for="standardMinutes">Minutos</label>
-                                <input type="number" id="standardMinutes" min="0" max="59" value="48">
-                            </div>
-                            <div class="settings-item">
-                                <label for="saturdayHours">Jornada Sábado (horas)</label>
-                                <input type="number" id="saturdayHours" min="0" max="12" step="0.5" value="8">
-                            </div>
-                            <div class="settings-item">
-                                <label for="salaryBase">Salário Base (R$)</label>
-                                <input type="number" id="salaryBase" min="0" step="0.01" value="1625.75">
-                            </div>
-                            <div class="settings-item">
-                                <label for="extraMultiplier">Multiplicador Hora Extra</label>
-                                <input type="number" id="extraMultiplier" min="1" max="3" step="0.1" value="1.5">
-                            </div>
-                            <div class="settings-item">
-                                <label for="monthlyHours">Horas Mensais Padrão</label>
-                                <input type="number" id="monthlyHours" min="100" max="300" value="220">
-                            </div>
+                    <section class="settings-section schedule-card">
+                        <div class="schedule-fields">
+                            <h3>Jornada de trabalho</h3>
+                            <p class="setting-note">Esta jornada vale para os novos lançamentos.</p>
+                            <fieldset><legend>De segunda a sexta</legend>
+                                <div class="duration-fields">
+                                    <label>Horas<input type="number" id="standardHours" required min="1" max="12" step="0.5" value="8"></label>
+                                    <label>Minutos<input type="number" id="standardMinutes" required min="0" max="59" value="48"></label>
+                                </div>
+                            </fieldset>
+                            <label class="saturday-choice"><input type="checkbox" id="worksSaturday" aria-controls="saturdayField"> Incluir sábado na jornada</label>
+                            <label id="saturdayField" hidden>Horas no sábado<input type="number" id="saturdayHours" required min="0" max="12" step="0.5" value="8"></label>
                         </div>
-                    </div>
-                    
+                        <div class="monthly-preview"><label for="monthlyHours">Carga mensal de referência</label><output id="monthlyHours" aria-live="polite"></output><small>Carga semanal × 5</small></div>
+                    </section>
                     <div class="settings-section">
-                        <h3>Preferências da Interface</h3>
+                        <h3>Preferências</h3>
                         <div class="settings-grid">
                             <div class="settings-item">
-                                <label for="defaultView">Visualização Padrão</label>
+                                <label for="defaultView">Visualização inicial</label>
                                 <select id="defaultView">
                                     <option value="table">Tabela</option>
                                     <option value="cards">Cards</option>
                                 </select>
                             </div>
                             <div class="settings-item">
-                                <label for="dateFormat">Formato de Data</label>
+                                <label for="dateFormat">Formato de data</label>
                                 <select id="dateFormat">
                                     <option value="dd/mm/yyyy">DD/MM/AAAA</option>
                                     <option value="mm/dd/yyyy">MM/DD/AAAA</option>
@@ -167,14 +113,14 @@
                                 </select>
                             </div>
                             <div class="settings-item toggle-item">
-                                <label for="animationsEnabled">Animações Ativadas</label>
+                                <label for="animationsEnabled">Exibir animações</label>
                                 <label class="switch">
                                     <input type="checkbox" id="animationsEnabled" checked>
                                     <span class="slider"></span>
                                 </label>
                             </div>
                             <div class="settings-item toggle-item">
-                                <label for="autoSaveEnabled">Auto-Salvar</label>
+                                <label for="autoSaveEnabled">Salvar automaticamente</label>
                                 <label class="switch">
                                     <input type="checkbox" id="autoSaveEnabled" checked>
                                     <span class="slider"></span>
@@ -184,24 +130,22 @@
                     </div>
                     
                     <div class="settings-section">
-                        <h3>Backup e Dados</h3>
+                        <h3>Backup dos registros</h3>
                         <div class="settings-actions">
                             <button class="btn btn-primary" onclick="exportAllData()">
-                                💾 Exportar Todos os Dados
+                                Exportar backup JSON
                             </button>
                             <button class="btn btn-secondary" onclick="document.getElementById('importFile').click()">
-                                📥 Importar Dados
+                                Importar JSON ou CSV
                             </button>
                             <input type="file" id="importFile" accept=".json,.csv" style="display: none" onchange="importData(event)">
-                            <button class="btn btn-warning" onclick="resetSettings()">
-                                🔄 Resetar Configurações
-                            </button>
                         </div>
                     </div>
                 </div>
                 <div class="modal-footer">
+                    <button class="restore-settings" onclick="resetSettings()">Restaurar padrões</button>
                     <button class="btn btn-secondary" onclick="closeSettings()">Cancelar</button>
-                    <button class="btn btn-success" onclick="saveSettings()">Salvar Configurações</button>
+                    <button class="btn btn-success" onclick="saveSettings()">Salvar alterações</button>
                 </div>
             </div>
         </div>
@@ -210,8 +154,8 @@
         <div id="reportsModal" class="modal">
             <div class="modal-content modal-large">
                 <div class="modal-header">
-                    <h2>📊 Relatórios Avançados</h2>
-                    <button class="modal-close" onclick="closeReports()">&times;</button>
+                    <h2>Relatórios Avançados</h2>
+                    <button class="modal-close" onclick="location.hash='painel'">Voltar ao painel</button>
                 </div>
                 <div class="modal-body">
                     <div class="reports-tabs">
@@ -224,41 +168,34 @@
                     <div id="reportOverview" class="report-section active">
                         <div class="charts-grid">
                             <div class="chart-container">
-                                <h4>Horas por Mês</h4>
-                                <canvas id="monthlyHoursChart"></canvas>
+                                <h4>Horas por ciclo</h4>
+                                <div id="cycleBars" class="report-bars"></div>
                             </div>
                             <div class="chart-container">
-                                <h4>Horas Extras vs Negativas</h4>
-                                <canvas id="extraNegativeChart"></canvas>
+                                <h4>Banco de horas</h4>
+                                <p class="bank-total"><span>Saldo acumulado</span><strong id="reportBalance"></strong></p><div id="balanceBars" class="report-bars"></div>
                             </div>
                         </div>
                         <div class="stats-grid">
                             <div class="stat-card">
-                                <div class="stat-icon">📅</div>
+                                <div class="stat-icon"><svg class="ui-icon" aria-hidden="true"><use href="/icons.svg#calendar"></use></svg></div>
                                 <div class="stat-info">
                                     <div class="stat-value" id="statTotalDays">0</div>
                                     <div class="stat-label">Total de Dias</div>
                                 </div>
                             </div>
                             <div class="stat-card">
-                                <div class="stat-icon">⏱️</div>
+                                <div class="stat-icon"><svg class="ui-icon" aria-hidden="true"><use href="/icons.svg#clock"></use></svg></div>
                                 <div class="stat-info">
                                     <div class="stat-value" id="statTotalHours">0:00</div>
                                     <div class="stat-label">Horas Totais</div>
                                 </div>
                             </div>
                             <div class="stat-card">
-                                <div class="stat-icon">📈</div>
+                                <div class="stat-icon"><svg class="ui-icon" aria-hidden="true"><use href="/icons.svg#trend"></use></svg></div>
                                 <div class="stat-info">
                                     <div class="stat-value" id="statAvgHours">0:00</div>
                                     <div class="stat-label">Média Diária</div>
-                                </div>
-                            </div>
-                            <div class="stat-card">
-                                <div class="stat-icon">💰</div>
-                                <div class="stat-info">
-                                    <div class="stat-value" id="statExtraValue">R$ 0,00</div>
-                                    <div class="stat-label">Valor Extras</div>
                                 </div>
                             </div>
                         </div>
@@ -283,7 +220,7 @@
                                 <div class="stat-value" id="monthTotalHours">0:00</div>
                             </div>
                             <div class="monthly-stat">
-                                <h4>Horas Extras</h4>
+                                <h4>Crédito</h4>
                                 <div class="stat-value" id="monthExtraHours">0:00</div>
                             </div>
                         </div>
@@ -303,11 +240,11 @@
                             </select>
                         </div>
                         <div class="chart-container full-width">
-                            <h4>Evolução de Horas Extras</h4>
+                            <h4>Evolução de Crédito</h4>
                             <canvas id="trendChart"></canvas>
                         </div>
                         <div class="insights-panel" id="insightsPanel">
-                            <h4>💡 Insights</h4>
+                            <h4><svg class="ui-icon" aria-hidden="true"><use href="/icons.svg#trend"></use></svg> Insights</h4>
                             <div id="insightsContent"></div>
                         </div>
                     </div>
@@ -335,13 +272,13 @@
                         <h3>Exportar Relatório</h3>
                         <div class="export-buttons">
                             <button class="btn btn-primary" onclick="exportReportPDF()">
-                                📄 Exportar PDF
+                                <svg class="ui-icon" aria-hidden="true"><use href="/icons.svg#file"></use></svg> Exportar PDF
                             </button>
                             <button class="btn btn-success" onclick="exportReportExcel()">
-                                📊 Exportar Excel
+                                Exportar Excel
                             </button>
                             <button class="btn btn-secondary" onclick="exportReportJSON()">
-                                📋 Exportar JSON
+                                <svg class="ui-icon" aria-hidden="true"><use href="/icons.svg#file"></use></svg> Exportar JSON
                             </button>
                         </div>
                     </div>
@@ -354,10 +291,16 @@
             <div id="cardsContainer"></div>
         </div>
     </div>
-    <script src="script.js"></script>
+    <script src="/jornada.js"></script><script src="script.js"></script>
     <script src="https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js"></script>
     <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
     <script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js"></script>
     <script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf-autotable/3.5.31/jspdf.plugin.autotable.min.js"></script>
 </body>
 </html>
+
+
+
+
+
+

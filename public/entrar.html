@@ -1,0 +1,29 @@
+<!doctype html>
+<html lang="pt-BR" data-theme="dark">
+<head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width,initial-scale=1">
+    <title>Acesso · Minha jornada</title>
+    <link rel="stylesheet" href="/jornada.css">
+</head>
+<body class="access">
+    <main class="entry">
+        <section class="clock-panel" aria-label="Horário local">
+            <h1>Minha jornada<span aria-hidden="true">.</span></h1>
+            <div class="dial" aria-hidden="true"><i class="hand short"></i><i class="hand long"></i></div>
+            <div class="clock-readout"><time id="localTime"></time><span id="localDate"></span></div>
+        </section>
+        <section class="entry-fields">
+            <form id="access">
+                <h2 id="heading">Entrar</h2>
+                <label>E-mail<input name="email" type="email" autocomplete="username" required maxlength="254"></label>
+                <label>Senha<input name="password" type="password" autocomplete="current-password" minlength="8" maxlength="128" required></label>
+                <p role="alert" id="message"></p>
+                <button id="submitAccess">Entrar</button>
+            </form>
+            <button id="switchMode">Criar conta</button>
+        </section>
+    </main>
+    <script src="/access.js"></script>
+</body>
+</html>
