@@ -1,21 +1,52 @@
 let accountEmail;
+
 async function identifyAccount() {
+    const status = document.querySelector('#startup');
+    const deadline = Date.now() + 95000;
+    let delay = 1500;
+    const notice = setTimeout(() => {
+        status.textContent = 'Conectando ao servidor. A primeira conexão pode levar cerca de um minuto.';
+    }, 3500);
     try {
-        const response = await fetch('/api/me', {cache:'no-store'});
-        if (response.status === 401) {
-            location.replace('/entrar');
-            return false;
+        while (Date.now() < deadline) {
+            let response;
+            try {
+                response = await fetch('/api/me', {
+                    cache: 'no-store',
+                    signal: AbortSignal.timeout(Math.min(25000, deadline - Date.now()))
+                });
+            } catch (error) {
+                if (!['TimeoutError', 'TypeError'].includes(error.name)) throw error;
+            }
+            if (response?.status === 401) {
+                location.replace('/entrar');
+                return false;
+            }
+            if (response?.ok && response.headers.get('content-type')?.includes('application/json')) {
+                const account = await response.json();
+                if (!account.email) break;
+                accountEmail = account.email;
+                const address = document.querySelector('#accountAddress');
+                address.textContent = address.title = accountEmail;
+                document.querySelector('#accountAvatar').textContent = accountEmail.split('@')[0].slice(0,2).toUpperCase();
+                return true;
+            }
+            if (response && !response.ok && ![408, 500, 502, 503, 504].includes(response.status)) break;
+            await new Promise(resolve => setTimeout(resolve, Math.min(delay, deadline - Date.now())));
+            delay = Math.min(delay * 2, 8000);
         }
-        if (!response.ok) throw new Error();
-        accountEmail = (await response.json()).email;
-        const address = document.querySelector('#accountAddress');
-        address.textContent = address.title = accountEmail;
-        document.querySelector('#accountAvatar').textContent = accountEmail.split('@')[0].slice(0,2).toUpperCase();
-        return true;
-    } catch {
-        document.querySelector('#startup').textContent = 'Banco indisponível. Recarregue a página para tentar novamente.';
-        return false;
+    } catch (error) {
+        console.error('Falha ao verificar a sessão', error);
+    } finally {
+        clearTimeout(notice);
     }
+    status.textContent = 'Não foi possível conectar ao servidor. ';
+    const retry = document.createElement('button');
+    retry.className = 'btn btn-primary';
+    retry.textContent = 'Tentar novamente';
+    retry.onclick = () => location.reload();
+    status.append(retry);
+    return false;
 }
 const monthControl = document.querySelector('#calendarMonth');
 const grid = document.querySelector('#calendarGrid');
